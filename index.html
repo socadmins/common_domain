@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Inbound/Outbound Domain Matcher</title>
+  <style>
+    body {
+      font-family: "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      margin: 0;
+      padding: 0;
+      background: linear-gradient(135deg, #f9fafc, #eef1f6);
+      color: #333;
+    }
+
+    .container {
+      max-width: 800px;
+      margin: 60px auto;
+      background: #fff;
+      padding: 40px;
+      border-radius: 12px;
+      box-shadow: 0 8px 20px rgba(0,0,0,0.08);
+    }
+
+    h1 {
+      text-align: center;
+      font-size: 2rem;
+      margin-bottom: 30px;
+      color: #2c3e50;
+    }
+
+    .file-input {
+      margin: 20px 0;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .file-input label {
+      font-weight: 600;
+      margin-bottom: 8px;
+      color: #444;
+    }
+
+    input[type="file"] {
+      padding: 10px;
+      border: 2px dashed #0078d7;
+      border-radius: 8px;
+      background: #f9fbfd;
+      cursor: pointer;
+      transition: border-color 0.3s ease;
+    }
+
+    input[type="file"]:hover {
+      border-color: #005a9e;
+    }
+
+    button {
+      display: block;
+      width: 100%;
+      padding: 14px;
+      margin-top: 20px;
+      background: #0078d7;
+      color: white;
+      font-size: 1rem;
+      font-weight: 600;
+      border: none;
+      cursor: pointer;
+      border-radius: 8px;
+      transition: background 0.3s ease, transform 0.2s ease;
+    }
+
+    button:hover {
+      background: #005a9e;
+      transform: translateY(-2px);
+    }
+
+    #results {
+      margin-top: 30px;
+      padding: 20px;
+      background: #fdfdfd;
+      border-radius: 10px;
+      border: 1px solid #e0e0e0;
+      box-shadow: inset 0 2px 6px rgba(0,0,0,0.05);
+    }
+
+    #results h3 {
+      margin-top: 0;
+      color: #0078d7;
+    }
+
+    #results p {
+      font-family: monospace;
+      background: #f4f7fb;
+      padding: 12px;
+      border-radius: 6px;
+      line-height: 1.6;
+      color: #2c3e50;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>Inbound/Outbound Domain Matcher</h1>
+
+    <div class="file-input">
+      <label>Inbound CSV (SenderAddress column):</label>
+      <input type="file" id="inbound" accept=".csv">
+    </div>
+
+    <div class="file-input">
+      <label>Outbound CSV (RecipientAddress column):</label>
+      <input type="file" id="outbound" accept=".csv">
+    </div>
+
+    <button onclick="processFiles()">Find Common Root Domains</button>
+
+    <div id="results"></div>
+  </div>
+
+  <script>
+    function parseCSV(content) {
+      const rows = content.trim().split(/\r?\n/);
+      return rows.map(row => row.split(','));
+    }
+
+    function extractRootDomain(email) {
+      if (!email) return null;
+      email = email.trim().replace(/^"(.*)"$/, '$1');
+      const match = email.match(/@([^> ]+)/);
+      if (!match) return null;
+      let domain = match[1].toLowerCase();
+      domain = domain.replace(/^"(.*)"$/, '$1');
+      const parts = domain.split('.');
+      if (parts.length > 2) {
+        domain = parts.slice(-2).join('.');
+      }
+      return domain;
+    }
+
+    function findColumnIndex(headerRow, columnName) {
+      return headerRow.findIndex(
+        h => h.trim().toLowerCase() === columnName.toLowerCase()
+      );
+    }
+
+    async function processFiles() {
+      const inboundFile = document.getElementById('inbound').files[0];
+      const outboundFile = document.getElementById('outbound').files[0];
+
+      if (!inboundFile || !outboundFile) {
+        alert("Please upload both inbound and outbound CSV files.");
+        return;
+      }
+
+      const inboundText = await inboundFile.text();
+      const outboundText = await outboundFile.text();
+
+      const inboundData = parseCSV(inboundText);
+      const outboundData = parseCSV(outboundText);
+
+      const inboundHeader = inboundData[0];
+      const outboundHeader = outboundData[0];
+
+      const senderIndex = findColumnIndex(inboundHeader, "SenderAddress");
+      const recipientIndex = findColumnIndex(outboundHeader, "RecipientAddress");
+
+      if (senderIndex === -1 || recipientIndex === -1) {
+        alert("CSV headers must include 'SenderAddress' and 'RecipientAddress' (case-insensitive).");
+        return;
+      }
+
+      const inboundDomains = new Set(
+        inboundData.slice(1).map(row => extractRootDomain(row[senderIndex])).filter(Boolean)
+      );
+
+      const outboundDomains = new Set(
+        outboundData.slice(1).map(row => extractRootDomain(row[recipientIndex])).filter(Boolean)
+      );
+
+      const commonDomains = [...inboundDomains].filter(d => outboundDomains.has(d));
+
+      const resultsDiv = document.getElementById("results");
+      if (commonDomains.length > 0) {
+        const formatted = commonDomains.map(d => {
+          return `*@${d}, *@*.${d}`;
+        }).join(', ');
+        resultsDiv.innerHTML = "<h3>Common Root Domains:</h3><p>" + formatted + "</p>";
+      } else {
+        resultsDiv.innerHTML = "<h3>No common root domains found.</h3>";
+      }
+    }
+  </script>
+</body>
+</html>
